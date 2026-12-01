@@ -32,3 +32,15 @@ def test_merge_dedupes():
     a = P.read_file(os.path.join(S, '2026_10_31_2.txt')); b = P.read_file(os.path.join(S, '2026_10_31_3.txt'))
     m = P.analyze(P.merge_texts([a, b])); x = P.analyze(a)
     assert m['events'] < P.analyze(a)['events'] + P.analyze(b)['events'] and m['rupiah'] >= x['rupiah']
+
+def test_merge_keeps_same_second_repeats():
+    a = P.read_file(os.path.join(S, '2026_11_1_3.txt')); x = P.analyze(a)
+    m = P.analyze(P.merge_texts([a, a, a]))
+    assert (m['rupiah'], m['prana'], m['damage'], m['events']) == (x['rupiah'], x['prana'], x['damage'], x['events'])
+
+def test_merge_hour1_real():
+    D = os.path.join(os.path.dirname(__file__), '..', '..', 'samples', 'hour1')
+    fs = [os.path.join(D, '2026_11_2_%d.txt' % i) for i in (6, 0, 1, 2, 3, 4, 5, 7, 8, 9, 10, 11)]
+    if not all(os.path.exists(f) for f in fs): return  # private logs, not in git
+    r = P.analyze(P.merge_texts([P.read_file(f) for f in fs]))
+    assert (r['rupiah'], r['prana'], r['damage'], r['events'], r['duration_s']) == (83958, 2015995, 958584, 4349, 5757.0)

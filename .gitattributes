@@ -1,0 +1,9 @@
+# Store text as LF. On checkout, Windows build scripts use CRLF so
+# cmd.exe and Inno Setup see the line endings they expect.
+* text=auto eol=lf
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.iss text eol=crlf
+*.ico binary
+*.png binary
+*.exe binary
