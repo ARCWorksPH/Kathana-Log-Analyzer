@@ -6,3 +6,7 @@ installer/
 Output/
 *.exe
 .venv/
+settings.json
+*.tmp
+logs/
+sessions/

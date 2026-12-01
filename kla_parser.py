@@ -148,16 +148,26 @@ def analyze(text, name='log'):
     }
 
 def merge_texts(texts):
-    """Merge several exports of the same session; duplicate lines (overlap) are kept once."""
-    seen, out = set(), []
+    """Merge several exports of the same session (overlapping windows).
+    Identical lines can legitimately repeat within one second (two equal hits/drops),
+    so a plain set would under-count. Instead each timestamped line is kept
+    max(count in any single export) times: overlap is counted once, real repeats survive.
+    Untimestamped chat lines are kept once."""
+    from collections import Counter
+    best, order, chat_seen, chat = Counter(), [], set(), []
     for t in texts:
-        for l in t.replace('\r\n', '\n').split('\n'):
+        c = Counter()
+        for l in t.replace('\r\n', '\n').replace('\r', '\n').split('\n'):
             k = l.strip()
-            if k and k != '[ChatLog]' and TS.search(k):
-                if k in seen: continue
-                seen.add(k)
-            out.append(l)
-    return '\n'.join(out)
+            if not k or k == '[ChatLog]': continue
+            if TS.search(k): c[k] += 1
+            elif k not in chat_seen: chat_seen.add(k); chat.append(k)
+        for k, n in c.items():
+            if k not in best: order.append(k)
+            if n > best[k]: best[k] = n
+    out = []
+    for k in order: out.extend([k] * best[k])
+    return '\n'.join(out + chat)
 
 def analyze_file(path):
     return analyze(read_file(path), os.path.splitext(os.path.basename(path))[0])

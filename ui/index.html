@@ -1,12 +1,13 @@
 <!doctype html><html><head><meta charset="utf-8"><title>ARCWorks Kathana Log Analyzer</title>
-<link rel="stylesheet" href="style.css"><script src="chart.umd.js"></script></head><body>
+<link rel="stylesheet" href="style.css"></head><body>
 <header>
-  <div class="brand"><div class="logo">⚔</div><div><h1>Kathana Log Analyzer</h1><small>ARCWorks · v1.0.0</small></div></div>
+  <div class="brand"><div class="logo">⚔</div><div><h1>Kathana Log Analyzer</h1><small>ARCWorks · v1.1.1</small></div></div>
   <nav id="tabs">
     <button data-tab="overview" class="on">🏆 Overview</button>
     <button data-tab="compare">⚖ Compare</button>
     <button data-tab="charts">📈 Charts</button>
     <button data-tab="mobs">👹 Mobs &amp; Loot</button>
+    <button data-tab="autoexport">⏺ Auto Export</button>
   </nav>
   <div class="actions">
     <button id="btnOpen" class="primary">＋ Add logs</button>
@@ -33,6 +34,36 @@
     </div>
   </section>
   <section id="mobs" class="tab hidden"></section>
+  <section id="autoexport" class="tab hidden">
+    <p class="warn">⚠ Auto Export uses mouse clicks in the game window. You are responsible for following the game's rules.</p>
+    <div class="aegrid">
+      <div class="card" style="--c:#3db8ff"><h2><i></i>1 · Setup</h2>
+        <div class="row"><label>Game window title contains</label><input id="aeMatch"><button id="aeWins" title="Show open windows">🔍</button></div>
+        <div id="aeWinList" class="tiny"></div>
+        <div class="row"><label>Export button <b class="req">required</b></label><span id="aeExpPos" class="pos">not set</span><button id="aeSetExp" class="primary">🎯 Set Export button</button></div>
+        <p class="tiny">Open the ChatLog window in the game and leave it open. Click Set, then hover the mouse over its Export button within 3 seconds. Positions follow the game window if you move it.</p>
+        <div class="row"><label>Chat log folder</label><input id="aeFolder" style="flex:2"><button id="aeFolderBtn">📁</button></div>
+        <div class="row"><button id="aeTest">🧪 Test one export</button><span id="aeTestRes" class="tiny"></span></div>
+      </div>
+      <div class="card" style="--c:#3ddc97"><h2><i></i>2 · Schedule</h2>
+        <div class="row"><label>Export every</label><input id="aeInt" type="number" min="3" max="60" style="width:70px"> min</div>
+        <div id="aeIntWarn" class="tiny" style="color:#ffcf7a"></div>
+        <div class="row"><label>Run for</label><select id="aeTotal"><option value="30">30 min</option><option value="60">1 hour</option><option value="120">2 hours</option><option value="180">3 hours</option><option value="0">Until I stop it</option></select></div>
+        <div class="row"><label><input type="checkbox" id="aeHotkey"> Ctrl+E starts / stops (needs restart)</label><span id="aeHkWarn" class="tiny" style="color:#ffcf7a"></span></div>
+        <button id="aeGo" class="primary big1">▶ Start Auto Export</button>
+      </div>
+      <div class="card" style="--c:#ffc94a"><h2><i></i>3 · Status</h2>
+        <div class="big">
+          <div class="stat h"><div class="l">Next export in</div><div class="v" id="aeNext">–</div></div>
+          <div class="stat r"><div class="l">Exports saved</div><div class="v" id="aeDone">0</div><div class="s" id="aeFails"></div></div>
+        </div>
+        <div id="aeCov" class="tip">No exports yet.</div>
+        <div id="aeMsg" class="tip"></div>
+        <div id="aeHint" class="tip hidden" style="color:#ffcf7a"></div>
+        <div class="row" style="margin-top:12px"><button id="aeAnalyze" class="primary">📊 Analyze this session</button><button id="aeLoad">📂 Load a saved session</button></div>
+      </div>
+    </div>
+  </section>
 </main>
 <footer>⚠ All numbers are calculated only from the logs you load. Your in-game results may differ depending on play style, gear, buffs, map, party, and other game factors.</footer>
 <div id="modal" class="modal hidden"><div class="box">
@@ -42,4 +73,5 @@
   <p class="tiny">"Kills" are estimated from Prana rewards (the log has no kill line). "Active time" leaves out gaps of 2+ minutes with no fighting or loot.</p>
   <button id="btnOk" class="primary">Got it, let's go!</button></div></div>
 <div id="toast" class="toast hidden"></div>
+<script>window.onerror=(m,s,l,c,e)=>{try{window.pywebview&&pywebview.api&&pywebview.api.js_error(m+" @"+l+":"+c+" "+(e&&e.stack||""))}catch(_){}};window.addEventListener("unhandledrejection",e=>{try{pywebview.api.js_error("promise: "+(e.reason&&e.reason.stack||e.reason))}catch(_){}})</script>
 <script src="app.js"></script></body></html>

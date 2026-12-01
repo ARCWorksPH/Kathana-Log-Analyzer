@@ -1,4 +1,4 @@
-// ARCWorks Kathana Log Analyzer 1.0.0 UI
+// ARCWorks Kathana Log Analyzer 1.1.1 UI
 const COLORS = ['#ff5a6a', '#3db8ff', '#3ddc97', '#ffc94a', '#b28dff', '#ff9f43'];
 const MAX = 6;
 let logs = [], base = 0, charts = {}, tab = 'overview';
@@ -39,13 +39,15 @@ function addLogs(list) {
 function color(i) { return COLORS[i % COLORS.length]; }
 
 function render() {
-  $('#empty').classList.toggle('hidden', logs.length > 0);
-  document.querySelectorAll('.tab').forEach(s => s.classList.toggle('hidden', !logs.length || s.id !== tab));
+  const ae = tab === 'autoexport';
+  $('#empty').classList.toggle('hidden', logs.length > 0 || ae);
+  document.querySelectorAll('.tab').forEach(s => s.classList.toggle('hidden', s.id !== tab || (!logs.length && !ae)));
+  if (ae) aeRender();
   if (base >= logs.length) base = 0;
   $('#chips').innerHTML = logs.map((l, i) => `<div class="chip ${i === base && logs.length > 1 ? 'base' : ''}" title="Click to make this the baseline for differences" data-i="${i}">
     <i style="background:${color(i)}"></i><b>${esc(l.name)}</b><span>${dur(l.duration_s)}</span><span class="x" data-x="${i}">✕</span></div>`).join('');
   if (!logs.length) return;
-  renderOverview(); renderCompare(); renderMobs(); if (tab === 'charts') renderCharts();
+  renderOverview(); renderCompare(); renderMobs(); if (tab === 'charts') { if (window.Chart) renderCharts(); else ensureChart().then(() => tab === 'charts' && renderCharts(), e => toast(e.message)); }
 }
 
 function tipFor(l) {
@@ -99,7 +101,14 @@ function renderMobs() {
     `</table><h3 style="font-size:13px;margin:12px 0 6px">🎁 Your drops</h3><div class="loot">${l.loot.slice(0, 14).map(([n, c]) => `<span>${esc(n)} ×${c}</span>`).join('') || '<span>none in this log</span>'}</div></div>`).join('') + `</div>`;
 }
 
-Chart.defaults.color = '#8b95b5'; Chart.defaults.borderColor = '#232b45'; Chart.defaults.font.family = 'Segoe UI, system-ui';
+// Chart.js (~200 KB) is loaded only when the Charts tab (or a report) first needs it -> faster start
+let chartLoad = null;
+function ensureChart() {
+  if (window.Chart) return Promise.resolve();
+  return chartLoad || (chartLoad = new Promise((ok, bad) => { const sc = document.createElement('script'); sc.src = 'chart.umd.js';
+    sc.onload = () => { Chart.defaults.color = '#8b95b5'; Chart.defaults.borderColor = '#232b45'; Chart.defaults.font.family = 'Segoe UI, system-ui'; ok(); };
+    sc.onerror = () => { chartLoad = null; bad(new Error('chart.umd.js failed to load')); }; document.head.appendChild(sc); }));
+}
 function mk(id, cfg) { if (charts[id]) charts[id].destroy(); charts[id] = new Chart(document.getElementById(id), cfg); }
 function renderCharts() {
   const opt = (y) => ({ responsive: true, maintainAspectRatio: false, animation: false, interaction: { mode: 'nearest', intersect: false },
@@ -137,11 +146,11 @@ async function mergeLogs() {
 
 async function exportReport() {
   if (!logs.length) return toast('Load some logs first');
-  const prev = tab; setTab('charts');
+  await ensureChart(); const prev = tab; setTab('charts');
   const imgs = Object.values(charts).map(c => `<img src="${c.toBase64Image()}" style="width:48%;margin:1%;background:#141a2b;border-radius:12px">`).join('');
   const css = [...document.styleSheets].map(s => { try { return [...s.cssRules].map(r => r.cssText).join('\n'); } catch (e) { return ''; } }).join('\n');
   const html = `<!doctype html><html><head><meta charset="utf-8"><title>Kathana Log Report</title><style>${css} body{display:block;padding:20px}</style></head><body>
-  <h1>⚔ Kathana Log Report</h1><p style="color:#8b95b5">Made with ARCWorks Kathana Log Analyzer 1.0.0 · ${new Date().toLocaleString()}</p>
+  <h1>⚔ Kathana Log Report</h1><p style="color:#8b95b5">Made with ARCWorks Kathana Log Analyzer 1.1.1 · ${new Date().toLocaleString()}</p>
   ${$('#overview').innerHTML}<h2>⚖ Compare</h2>${$('#compare').innerHTML}<h2>📈 Charts</h2>${imgs}
   <footer>${$('footer').innerHTML}</footer></body></html>`;
   setTab(prev);
@@ -171,3 +180,63 @@ async function boot() {
 }
 if (window.pywebview) boot(); else window.addEventListener('pywebviewready', boot);
 setTimeout(() => { if (!window.pywebview) boot(); }, 400);
+
+// ---------- Auto Export ----------
+let AE = { cfg: { match: 'Kathana', interval_min: 10, total_min: 60, hotkey: true }, status: { done: 0, files: [], gaps: [] } };
+const posTxt = p => p ? `✔ ${(p[0] * 100).toFixed(1)}% , ${(p[1] * 100).toFixed(1)}%` : 'not set';
+function aeFill() {
+  const c = AE.cfg;
+  $('#aeMatch').value = c.match || 'Kathana'; $('#aeFolder').value = c.folder || '';
+  $('#aeInt').value = c.interval_min || 10; $('#aeTotal').value = String(c.total_min ?? 60);
+  $('#aeHotkey').checked = c.hotkey !== false;
+  for (const [id, k] of [['#aeExpPos', 'export_pos']]) { $(id).textContent = posTxt(c[k]); $(id).classList.toggle('ok', !!c[k]); }
+  aeIntWarn();
+  $('#aeHkWarn').textContent = AE.hotkey_ok === false ? '⚠ Ctrl+E is taken by another program' : '';
+}
+function aeIntWarn() { const v = +$('#aeInt').value;
+  $('#aeIntWarn').textContent = v < 3 ? 'Minimum is 3 minutes.' : v > 12 ? '⚠ One export holds only ~15-17 min while farming. Above 12 min you may get gaps.' : '✔ Good - exports will overlap, nothing gets missed.'; }
+function aeRender() {
+  const s = AE.status || {};
+  $('#aeGo').textContent = s.running ? '⏹ Stop Auto Export' : '▶ Start Auto Export';
+  $('#aeNext').textContent = s.running && s.next_in != null ? Math.floor(s.next_in / 60) + ':' + String(s.next_in % 60).padStart(2, '0') : (s.running ? 'now' : '–');
+  $('#aeDone').textContent = s.done || 0; $('#aeFails').textContent = s.fails ? s.fails + ' failed' : '';
+  $('#aeCov').innerHTML = !s.done ? 'No exports yet.' : `Covered ${s.cov_start} → ${s.cov_end} · ` +
+    (s.gaps && s.gaps.length ? `<span class="gap">⚠ ${s.gaps.length} gap(s): ` + s.gaps.map(g => `${g.from}-${g.to} (${Math.round(g.s / 60)} min)`).join(', ') + ' — shorten the interval</span>' : '<span class="okc">✔ no gaps</span>');
+  $('#aeMsg').textContent = s.msg || 'Idle';
+  $('#aeHint').textContent = s.hint || ''; $('#aeHint').classList.toggle('hidden', !s.hint);
+}
+async function aeSave() {
+  const cfg = { match: $('#aeMatch').value.trim() || 'Kathana', folder: $('#aeFolder').value.trim(),
+    interval_min: Math.max(3, +$('#aeInt').value || 10), total_min: +$('#aeTotal').value, hotkey: $('#aeHotkey').checked };
+  aeIntWarn(); if (api()) Object.assign(AE, await api().ae_set(cfg)); else Object.assign(AE.cfg, cfg);
+}
+async function aeCapture(which, btn) {
+  if (!api()) return toast('Open the app to set positions');
+  const label = btn.textContent;
+  for (let i = 3; i > 0; i--) { btn.textContent = `Hover it… ${i}`; await new Promise(r => setTimeout(r, 1000)); }
+  btn.textContent = label;
+  const r = await api().ae_capture(which, 0);
+  if (r.error) return toast(r.error);
+  toast('Export button saved'); Object.assign(AE, await api().ae_get()); aeFill();
+}
+document.querySelectorAll('#autoexport input, #autoexport select').forEach(e => e.addEventListener('change', aeSave));
+$('#aeInt').addEventListener('input', aeIntWarn);
+$('#aeSetExp').onclick = e => aeCapture('export', e.currentTarget);
+$('#aeWins').onclick = async () => { if (!api()) return; const w = await api().ae_windows();
+  $('#aeWinList').innerHTML = w.map(x => `<a data-t="${esc(x.title)}">🪟 ${esc(x.title)}</a>`).join('') || 'No windows found'; };
+$('#aeWinList').onclick = e => { const t = e.target.dataset.t; if (t) { $('#aeMatch').value = t; $('#aeWinList').innerHTML = ''; aeSave(); } };
+$('#aeFolderBtn').onclick = async () => { if (api()) { $('#aeFolder').value = await api().ae_pick_folder() || ''; } };
+$('#aeTest').onclick = async () => { if (!api()) return; $('#aeTestRes').textContent = 'Exporting…';
+  const r = await api().ae_test(); $('#aeTestRes').textContent = r.error ? '✖ ' + r.error : r.ok ? '✔ Got ' + r.file : '✖ ' + r.hint; };
+$('#aeGo').onclick = async () => { if (!api()) return;
+  if (!AE.cfg.export_pos && !AE.status.running) return toast('Set the Export button first');
+  AE = Object.assign(AE, await (AE.status.running ? api().ae_stop() : api().ae_start())); aeRender(); };
+async function aeShow(r) { if (!r) return; if (r.error) return toast(r.error); logs = logs.filter(l => l.name !== r.name); addLogs([r]); setTab('overview'); }
+$('#aeAnalyze').onclick = async () => api() && aeShow(await api().ae_analyze(null));
+$('#aeLoad').onclick = async () => api() && aeShow(await api().ae_pick_session());
+let aePolling = false;  // one ae_get in flight at a time; paused when the window is hidden/minimized
+setInterval(async () => { if (aePolling || document.hidden || tab !== 'autoexport' || !api() || !api().ae_get) return; aePolling = true;
+  try { Object.assign(AE, await api().ae_get()); aeRender(); } catch (e) {} finally { aePolling = false; } }, 1000);
+(async function aeInit() { await new Promise(r => setTimeout(r, 600));
+  if (window.DEMO_AE) Object.assign(AE, window.DEMO_AE); else if (api() && api().ae_get) Object.assign(AE, await api().ae_get());
+  aeFill(); aeRender(); })();
